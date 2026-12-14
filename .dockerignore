@@ -7,7 +7,10 @@ engine.py
 unified_engine.py
 engines/
 .env
+.env.*
+!.env.example
 server.env
+server.env.*
 *.py[cod]
 data/
 .DS_Store

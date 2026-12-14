@@ -26,7 +26,12 @@ jobs:
           "$RUNNER_TEMP/venv/bin/python" -B -m unittest discover -s tests -v
           node --check static/app.js
           sh -n docker-entrypoint.sh
-          LUCKY_RANDOM_ADMIN_PASSWORD=$(openssl rand -hex 24) docker compose --env-file server.env.example config --quiet
+          mkdir "$RUNNER_TEMP/compose"
+          cp docker-compose.yml "$RUNNER_TEMP/compose/"
+          sed "s/^LUCKY_RANDOM_ADMIN_PASSWORD=.*/LUCKY_RANDOM_ADMIN_PASSWORD=$(openssl rand -hex 24)/" .env.example > "$RUNNER_TEMP/compose/.env"
+          cd "$RUNNER_TEMP/compose"
+          docker compose config --quiet
+          test "$(docker compose config --images)" = "ghcr.io/ohbaby30/lucky-number:latest"
 
   publish:
     needs: verify

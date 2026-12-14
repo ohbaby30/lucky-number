@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 364" width="1200" height="364" role="img" aria-labelledby="title">
+  <title id="title">Lucky Number · AI 幸运猜数字</title>
+  <defs>
+    <linearGradient id="night" x2="1" y2=".25">
+      <stop stop-color="#080f24"/><stop offset=".52" stop-color="#10234a"/><stop offset="1" stop-color="#12395c"/>
+    </linearGradient>
+    <radialGradient id="halo">
+      <stop stop-color="#51b8ff" stop-opacity=".52"/><stop offset="1" stop-color="#3979ff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="blue" cx=".28" cy=".2" r=".86">
+      <stop stop-color="#d1fbff"/><stop offset=".29" stop-color="#76d6ff"/><stop offset=".7" stop-color="#4480ff"/><stop offset=".94" stop-color="#203eaa"/><stop offset="1" stop-color="#709eff"/>
+    </radialGradient>
+    <radialGradient id="mint" cx=".32" cy=".19" r=".86">
+      <stop stop-color="#f0fff9"/><stop offset=".34" stop-color="#8effe0"/><stop offset=".74" stop-color="#23c9c0"/><stop offset=".95" stop-color="#147d96"/><stop offset="1" stop-color="#72eeed"/>
+    </radialGradient>
+    <radialGradient id="pearl" cx=".28" cy=".24" r=".82">
+      <stop stop-color="white"/><stop offset=".5" stop-color="#f3faff"/><stop offset=".94" stop-color="#94b0e8"/><stop offset="1" stop-color="#e3f9ff"/>
+    </radialGradient>
+    <pattern id="dots" width="26" height="26" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r=".9" fill="#a9e2ff" opacity=".2"/>
+    </pattern>
+    <clipPath id="frame"><rect width="1200" height="364" rx="24"/></clipPath>
+    <path id="star" d="M0 -11 Q1 -1 11 0 Q1 1 0 11 Q-1 1 -11 0 Q-1 -1 0 -11" fill="#c2fff6"/>
+  </defs>
+  <g clip-path="url(#frame)" font-family="Arial,Helvetica,sans-serif">
+    <rect width="1200" height="364" fill="url(#night)"/>
+    <rect x="580" width="620" height="364" fill="url(#dots)"/>
+    <ellipse cx="910" cy="183" rx="400" ry="325" fill="url(#halo)"/>
+    <g transform="rotate(-24 909 186)" stroke="#9eeaff" fill="none">
+      <ellipse cx="909" cy="186" rx="337" ry="112" opacity=".42"/>
+      <ellipse cx="909" cy="186" rx="375" ry="136" opacity=".21"/>
+      <ellipse cx="909" cy="186" rx="420" ry="165" opacity=".28" stroke-dasharray="2 9"/>
+      <circle cx="572" cy="186" r="5" fill="#72ffe7"/>
+    </g>
+    <g fill="#b1fff3"><circle cx="80" cy="76" r="9"/><circle cx="103" cy="76" r="9" opacity=".6"/><circle cx="126" cy="76" r="9" opacity=".25"/></g>
+    <text x="153" y="82" fill="#a5e6f4" font-size="17" font-weight="bold" letter-spacing="5">RANDOM DRAW</text>
+    <text x="66" y="191" font-weight="bold" font-size="84" letter-spacing="-4" fill="white">Lucky<tspan dx="22" fill="#8df5e0">Number</tspan></text>
+    <text x="74" y="258" font-size="32" font-weight="bold" letter-spacing="3" fill="#f2f7ff">AI 幸运猜数字</text>
+    <path d="M76 304H350" stroke="#82d6fb" opacity=".4"/>
+    <path d="M76 304H138" stroke="#8df5e0" stroke-width="3"/>
+    <use href="#star" x="732" y="100"/><use href="#star" x="1120" y="220"/><use href="#star" x="871" y="316"/>
+    <circle cx="687" cy="195" r="11" fill="url(#mint)"/><circle cx="992" cy="42" r="8" fill="url(#pearl)"/>
+    <g text-anchor="middle" font-weight="bold">
+      <g transform="translate(1092 103) rotate(14)"><circle r="57" fill="url(#mint)"/><text y="18" font-size="52" fill="#0e4660">23</text></g>
+      <g transform="translate(929 177) rotate(-12)"><circle r="103" fill="url(#blue)"/><circle r="66" fill="url(#pearl)"/><text y="29" font-size="83" letter-spacing="-4" fill="#173773">08</text></g>
+      <g transform="translate(765 259) rotate(12)"><circle r="62" fill="url(#pearl)"/><text y="19" font-size="57" fill="#214590">11</text></g>
+    </g>
+    <path d="M815 339Q943 320 1073 234" fill="none" stroke="#c1faff" opacity=".53"/>
+  </g>
+</svg>
