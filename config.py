@@ -51,7 +51,7 @@ class AppConfig:
     primary_rate_limit: int = 6
     auth_rate_limit: int = 10
     rate_window_seconds: int = 60
-    admin_username: str = "ohbaby30"
+    admin_username: str = "admin"
     admin_password: str = ""
 
     def __post_init__(self) -> None:
@@ -90,6 +90,6 @@ class AppConfig:
             primary_rate_limit=_int_from_env("LUCKY_RANDOM_PRIMARY_RATE_LIMIT", 6),
             auth_rate_limit=_int_from_env("LUCKY_RANDOM_AUTH_RATE_LIMIT", 10),
             rate_window_seconds=_int_from_env("LUCKY_RANDOM_RATE_WINDOW_SECONDS", 60),
-            admin_username=os.environ.get("LUCKY_RANDOM_ADMIN_USERNAME", "ohbaby30").strip() or "ohbaby30",
+            admin_username=os.environ.get("LUCKY_RANDOM_ADMIN_USERNAME", "admin").strip() or "admin",
             admin_password=os.environ.get("LUCKY_RANDOM_ADMIN_PASSWORD", ""),
         )

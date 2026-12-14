@@ -3,9 +3,6 @@
 __pycache__/
 tests/
 docs/
-engine.py
-unified_engine.py
-engines/
 .env
 .env.*
 !.env.example
