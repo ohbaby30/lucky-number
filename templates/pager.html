@@ -1,0 +1,8 @@
+{% if page > 1 or has_next %}
+  {% set suffix = "&lottery=" ~ filter_lottery if filter_lottery else "" %}
+  <nav class="pager" aria-label="分页">
+    {% if page > 1 %}<a rel="prev" href="?page={{ page - 1 }}{{ suffix }}">上一页</a>{% endif %}
+    <span>第 {{ page }} 页</span>
+    {% if has_next %}<a rel="next" href="?page={{ page + 1 }}{{ suffix }}">下一页</a>{% endif %}
+  </nav>
+{% endif %}

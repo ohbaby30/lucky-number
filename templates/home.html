@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}随机选号{% endblock %}
+{% block content %}
+<main class="app-shell home-shell">
+  <section class="hero">
+    <p class="eyebrow">完全随机，轻松一猜</p>
+    <h1>AI幸运猜数字</h1>
+    <p class="hero-copy">幸运游戏，相信自己</p>
+  </section>
+
+  <section class="lottery-tabs" aria-label="选择彩票">
+    {% for lottery in lotteries %}
+      <a class="lottery-tab {% if lottery.key == current_lottery_key %}selected{% endif %}" data-lottery="{{ lottery.key }}" href="/?lottery={{ lottery.key }}{% if lottery.key == 'kl8' %}&count={{ lottery.default_count }}{% endif %}">
+        <span class="lottery-dot dot-{{ lottery.key }}"></span>{{ lottery.label }}
+      </a>
+    {% endfor %}
+  </section>
+
+  <section class="guess-card" aria-labelledby="guess-title">
+    <div class="guess-card-heading">
+      <div>
+        <p class="card-kicker">今天试一组</p>
+        <h2 id="guess-title">{{ current_lottery.label }}</h2>
+        <p class="rule-copy">
+          {% if current_lottery.key == 'kl8' %}
+            快乐8 1-80，选择 <span id="count-display">{{ current_count }}</span> 个号码
+          {% else %}
+            {{ current_lottery.subtitle }}
+          {% endif %}
+        </p>
+      </div>
+      {% if current_lottery.key == 'kl8' %}
+        <label class="small-select">号码数
+          <select id="count-select" aria-label="快乐8号码数">
+            {% for count in current_lottery.allowed_counts %}
+              <option value="{{ count }}" {% if count == current_count %}selected{% endif %}>{{ count }}码</option>
+            {% endfor %}
+          </select>
+        </label>
+      {% endif %}
+    </div>
+
+    <div id="selection-stage" class="selection-stage" data-shape="{{ current_lottery.result_shape }}" aria-live="polite">
+      <p class="stage-placeholder">点击下方按钮，号码会一个个出现</p>
+    </div>
+    <noscript>请启用 JavaScript 后再选号。</noscript>
+    <form id="recommendation-form" class="guess-form" method="post" action="/api/recommendation">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button id="recommendation-button" disabled class="guess-button" type="submit">随机猜一组</button>
+    </form>
+    <p id="recommendation-status" class="form-hint">{% if user %}生成的号码将保存到选号记录，最多保留10天。{% else %}游客无法查看历史。系统保留号码和来源 IP 最多10天，供管理员审计。{% endif %}</p>
+    <p id="recommendation-error" class="error-message" role="alert"></p>
+  </section>
+</main>
+{% endblock %}

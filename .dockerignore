@@ -1,0 +1,13 @@
+.git/
+.venv/
+__pycache__/
+tests/
+docs/
+engine.py
+unified_engine.py
+engines/
+.env
+server.env
+*.py[cod]
+data/
+.DS_Store

@@ -1,0 +1,34 @@
+services:
+  lucky-random:
+    image: ghcr.io/ohbaby30/lucky-number:${LUCKY_NUMBER_TAG:-latest}
+    environment:
+      LUCKY_RANDOM_ADMIN_USERNAME: ${LUCKY_RANDOM_ADMIN_USERNAME:-ohbaby30}
+      LUCKY_RANDOM_ADMIN_PASSWORD: ${LUCKY_RANDOM_ADMIN_PASSWORD:?Set LUCKY_RANDOM_ADMIN_PASSWORD in server.env}
+      LUCKY_RANDOM_COOKIE_SECURE: ${LUCKY_RANDOM_COOKIE_SECURE:-0}
+      LUCKY_RANDOM_TRUST_PROXY: ${LUCKY_RANDOM_TRUST_PROXY:-1}
+      LUCKY_RANDOM_TRUSTED_PROXIES: ${LUCKY_RANDOM_TRUSTED_PROXIES:-}
+      LUCKY_RANDOM_CLIENT_IP_HEADER: ${LUCKY_RANDOM_CLIENT_IP_HEADER:-x-forwarded-for}
+      LUCKY_RANDOM_SESSION_SECRET: ${LUCKY_RANDOM_SESSION_SECRET:-}
+      LUCKY_RANDOM_PRIMARY_RATE_LIMIT: ${LUCKY_RANDOM_PRIMARY_RATE_LIMIT:-6}
+      LUCKY_RANDOM_AUTH_RATE_LIMIT: ${LUCKY_RANDOM_AUTH_RATE_LIMIT:-10}
+      LUCKY_RANDOM_RATE_WINDOW_SECONDS: ${LUCKY_RANDOM_RATE_WINDOW_SECONDS:-60}
+      LUCKY_RANDOM_DATA_DIR: /app/data
+      LUCKY_RANDOM_DB_PATH: /app/data/lucky-random.sqlite3
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${PORT:-8019}:8019"
+    volumes:
+      - ./data:/app/data
+    init: true
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - >-
+          import urllib.request;
+          urllib.request.urlopen('http://127.0.0.1:8019/healthz', timeout=3)
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s

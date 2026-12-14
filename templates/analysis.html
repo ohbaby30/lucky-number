@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}选号记录{% endblock %}
+{% block content %}
+<main class="app-shell analysis-shell">
+  <section class="hero analysis-hero">
+    <p class="eyebrow">登录账号的选号历史</p>
+    <h1>选号记录</h1>
+    <p class="hero-copy">{% if is_admin %}管理员可查看和删除所有账号及游客最近10天的记录。{% else %}这里保存你最近10天生成的随机号码。{% endif %}</p>
+  </section>
+  <section class="analysis-card history-panel" aria-labelledby="history-title">
+    <div class="section-heading">
+      <div><p class="card-kicker">240小时内</p><h2 id="history-title">选号记录</h2></div>
+      <a class="text-link" href="/api/history/export{% if filter_lottery %}?lottery={{ filter_lottery }}{% endif %}">导出</a>
+    </div>
+    <div id="history-list" class="history-list">
+      {% if records %}
+        {% for record in records %}
+          <article class="history-card" data-record-id="{{ record.record_id }}">
+            <div class="history-meta">
+              <strong>{{ record.play_type }}</strong>
+              <time datetime="{{ record.created_at }}">{{ record.created_at|beijing_time }}</time>
+            </div>
+            {% if is_admin %}<p class="record-owner">{{ record.account.nickname }} · {{ record.account.username }}</p>{% endif %}
+            {% if record.selection.numbers is defined %}
+              <div class="history-balls balls-kl8">{% for number in record.selection.numbers %}<span>{{ '%02d'|format(number) }}</span>{% endfor %}</div>
+            {% elif record.selection.red is defined %}
+              <div class="history-groups"><span class="history-label red-label">红</span><div class="history-balls balls-red">{% for number in record.selection.red %}<span>{{ '%02d'|format(number) }}</span>{% endfor %}</div><span class="history-label blue-label">蓝</span><div class="history-balls balls-blue">{% for number in record.selection.blue %}<span>{{ '%02d'|format(number) }}</span>{% endfor %}</div></div>
+            {% else %}
+              <div class="history-groups"><span class="history-label front-label">前</span><div class="history-balls balls-front">{% for number in record.selection.front %}<span>{{ '%02d'|format(number) }}</span>{% endfor %}</div><span class="history-label back-label">后</span><div class="history-balls balls-back">{% for number in record.selection.back %}<span>{{ '%02d'|format(number) }}</span>{% endfor %}</div></div>
+            {% endif %}
+            <button class="delete-record" type="button" data-record-id="{{ record.record_id }}">删除</button>
+          </article>
+        {% endfor %}
+      {% else %}
+        <p class="empty-state">{% if page > 1 %}本页没有记录。{% else %}最近10天还没有选号记录。{% endif %}</p>
+      {% endif %}
+    </div>
+    {% include "pager.html" %}
+    <p id="history-error" class="error-message" role="alert"></p>
+  </section>
+</main>
+{% endblock %}

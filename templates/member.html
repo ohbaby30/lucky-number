@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}我的账号{% endblock %}
+{% block content %}
+<main class="app-shell narrow-shell member-shell">
+  <section class="member-hero">
+    <p class="eyebrow">我的账号</p>
+    {% if user %}
+      <h1>{{ user.nickname }}</h1>
+      {% if user.role == 'admin' %}
+        <p class="hero-copy">用户名：{{ user.username }}（管理员）。你可以在「选号记录」查看和管理所有账号及游客最近10天的记录。</p>
+      {% else %}
+        <p class="hero-copy">用户名：{{ user.username }}。选号记录最多保留10天（仅本人及管理员可见）；连续365天未登录使用将自动清理账号。</p>
+      {% endif %}
+      <a class="guess-button button-link" href="/analysis">查看选号记录</a>
+    {% else %}
+      <h1>先登录</h1>
+      <p class="hero-copy">登录后才能查看和保存自己的选号记录。</p>
+      <a class="guess-button button-link" href="/login">登录</a>
+      <a class="secondary-link" href="/register">注册账号</a>
+    {% endif %}
+  </section>
+  {% if registered_users is not none %}
+    <details class="analysis-card registered-users"{% if page > 1 or request.query_params.get("page") %} open{% endif %}>
+      <summary>注册用户（{{ total }} 人）</summary>
+      {% if registered_users %}
+        <p class="registered-users-timezone">北京时间</p>
+        <ul class="history-list" role="list">
+          {% for account in registered_users %}
+            <li class="history-card registered-user">
+              <strong>{{ account.username }}</strong>
+              <span>昵称 {{ account.nickname }}</span>
+              <span>注册于 <time datetime="{{ account.created_at }}">{{ account.created_at|beijing_time }}</time></span>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="registered-users-empty">{% if total %}本页没有用户。{% else %}暂无注册用户。{% endif %}</p>
+      {% endif %}
+      {% include "pager.html" %}
+    </details>
+  {% endif %}
+</main>
+{% endblock %}

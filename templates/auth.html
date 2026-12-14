@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<main class="app-shell narrow-shell">
+  <section class="form-card">
+    <p class="eyebrow">AI幸运猜数字</p>
+    <h1>{{ title }}</h1>
+    {% if error %}<p class="error-message form-error" role="alert">{{ error }}</p>{% endif %}
+    {% if action == '/register' %}
+      <p class="form-hint">游客无法查看个人历史；注册并登录后，可查看和管理自己最近10天的选号记录。连续365天未登录使用的普通账号会自动清理。</p>
+    {% endif %}
+    <form method="post" action="{{ action }}" class="account-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="next" value="{{ next_path }}">
+      <label>用户名<input name="username" value="{{ username_value|default('') }}" autocomplete="username" placeholder="{% if action == '/register' %}3-32位字母、数字或下划线{% endif %}" required></label>
+      {% if action == '/register' %}<label>昵称<input name="nickname" value="{{ nickname_value|default('') }}" autocomplete="nickname" placeholder="可选，默认使用用户名"></label>{% endif %}
+      <label>密码<input type="password" name="password" autocomplete="{% if action == '/register' %}new-password{% else %}current-password{% endif %}" {% if action == '/register' %}minlength="8" placeholder="至少8位"{% endif %} required></label>
+      <button class="guess-button" type="submit">{{ title }}</button>
+    </form>
+    <p class="form-switch">{% if action == '/register' %}已有账号？<a href="/login{{ next_query|default('') }}">去登录</a>{% else %}还没有账号？<a href="/register{{ next_query|default('') }}">注册一个</a>{% endif %}</p>
+  </section>
+</main>
+{% endblock %}
