@@ -18,6 +18,20 @@ PAGE_SIZE = 50
 HISTORY_RETENTION = timedelta(hours=240)
 USER_ACTIVITY_REFRESH_INTERVAL = timedelta(hours=24)
 
+RECOMMENDATION_COLUMNS = """
+    id TEXT PRIMARY KEY,
+    user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+    guest_label TEXT NOT NULL DEFAULT '',
+    lottery TEXT NOT NULL,
+    play_type TEXT NOT NULL,
+    selection_json TEXT NOT NULL,
+    created_at TEXT NOT NULL
+"""
+RECOMMENDATION_INDEXES = (
+    "CREATE INDEX IF NOT EXISTS recommendations_user_idx ON recommendations(user_id, created_at)",
+    "CREATE INDEX IF NOT EXISTS recommendations_created_idx ON recommendations(created_at)",
+)
+
 
 def _now() -> datetime:
     return datetime.now(timezone.utc)
@@ -45,13 +59,26 @@ class Database:
         self._init_schema()
         self._ensure_admin()
 
-    @contextlib.contextmanager
-    def _connect(self) -> Iterator[sqlite3.Connection]:
-        connection = sqlite3.connect(self.path, timeout=30, check_same_thread=False)
-        connection.row_factory = sqlite3.Row
+    def _open_connection(self, *, autocommit: bool = False) -> sqlite3.Connection:
+        connection = sqlite3.connect(
+            self.path,
+            timeout=30,
+            isolation_level=None if autocommit else "",
+            check_same_thread=False,
+        )
         try:
+            connection.row_factory = sqlite3.Row
             connection.execute("PRAGMA foreign_keys = ON")
             connection.execute("PRAGMA busy_timeout = 30000")
+            return connection
+        except BaseException:
+            connection.close()
+            raise
+
+    @contextlib.contextmanager
+    def _connect(self) -> Iterator[sqlite3.Connection]:
+        connection = self._open_connection()
+        try:
             yield connection
             connection.commit()
         except Exception:
@@ -62,14 +89,8 @@ class Database:
 
     @contextlib.contextmanager
     def _autocommit_connect(self) -> Iterator[sqlite3.Connection]:
-        connection = sqlite3.connect(self.path, timeout=30, isolation_level=None, check_same_thread=False)
-        connection.row_factory = sqlite3.Row
-        try:
-            connection.execute("PRAGMA foreign_keys = ON")
-            connection.execute("PRAGMA busy_timeout = 30000")
+        with contextlib.closing(self._open_connection(autocommit=True)) as connection:
             yield connection
-        finally:
-            connection.close()
 
     @staticmethod
     def _table_exists(connection: sqlite3.Connection, name: str) -> bool:
@@ -88,12 +109,8 @@ class Database:
             connection.execute("BEGIN IMMEDIATE")
             try:
                 connection.execute("ALTER TABLE recommendations_new RENAME TO recommendations")
-                connection.execute(
-                    "CREATE INDEX IF NOT EXISTS recommendations_user_idx ON recommendations(user_id, created_at)"
-                )
-                connection.execute(
-                    "CREATE INDEX IF NOT EXISTS recommendations_created_idx ON recommendations(created_at)"
-                )
+                for statement in RECOMMENDATION_INDEXES:
+                    connection.execute(statement)
                 connection.execute("COMMIT")
             except Exception:
                 if connection.in_transaction:
@@ -117,19 +134,6 @@ class Database:
                         created_at TEXT NOT NULL,
                         last_active_at TEXT NOT NULL DEFAULT ''
                     );
-                    CREATE TABLE IF NOT EXISTS recommendations (
-                        id TEXT PRIMARY KEY,
-                        user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
-                        guest_label TEXT NOT NULL DEFAULT '',
-                        lottery TEXT NOT NULL,
-                        play_type TEXT NOT NULL,
-                        selection_json TEXT NOT NULL,
-                        created_at TEXT NOT NULL
-                    );
-                    CREATE INDEX IF NOT EXISTS recommendations_user_idx
-                        ON recommendations(user_id, created_at);
-                    CREATE INDEX IF NOT EXISTS recommendations_created_idx
-                        ON recommendations(created_at);
                     CREATE TABLE IF NOT EXISTS rate_events (
                         event_key TEXT NOT NULL,
                         created_at REAL NOT NULL
@@ -138,6 +142,9 @@ class Database:
                     CREATE INDEX IF NOT EXISTS rate_events_created_idx ON rate_events(created_at);
                     """
                 )
+                connection.execute(f"CREATE TABLE IF NOT EXISTS recommendations ({RECOMMENDATION_COLUMNS})")
+                for statement in RECOMMENDATION_INDEXES:
+                    connection.execute(statement)
                 connection.execute("BEGIN IMMEDIATE")
                 user_columns = {row["name"] for row in connection.execute("PRAGMA table_info(users)")}
                 if "last_active_at" not in user_columns:
@@ -172,19 +179,7 @@ class Database:
             connection.execute("BEGIN IMMEDIATE")
             try:
                 connection.execute("DROP TABLE IF EXISTS recommendations_new")
-                connection.execute(
-                    """
-                    CREATE TABLE recommendations_new (
-                        id TEXT PRIMARY KEY,
-                        user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
-                        guest_label TEXT NOT NULL DEFAULT '',
-                        lottery TEXT NOT NULL,
-                        play_type TEXT NOT NULL,
-                        selection_json TEXT NOT NULL,
-                        created_at TEXT NOT NULL
-                    )
-                    """
-                )
+                connection.execute(f"CREATE TABLE recommendations_new ({RECOMMENDATION_COLUMNS})")
                 connection.execute(
                     f"""
                     INSERT INTO recommendations_new
@@ -195,12 +190,8 @@ class Database:
                 )
                 connection.execute("DROP TABLE recommendations")
                 connection.execute("ALTER TABLE recommendations_new RENAME TO recommendations")
-                connection.execute(
-                    "CREATE INDEX IF NOT EXISTS recommendations_user_idx ON recommendations(user_id, created_at)"
-                )
-                connection.execute(
-                    "CREATE INDEX IF NOT EXISTS recommendations_created_idx ON recommendations(created_at)"
-                )
+                for statement in RECOMMENDATION_INDEXES:
+                    connection.execute(statement)
                 connection.execute("COMMIT")
             except Exception:
                 if connection.in_transaction:
@@ -364,7 +355,8 @@ class Database:
         created_at: str | None = None,
     ) -> dict[str, Any]:
         definition = get_lottery(lottery)
-        selection = json.loads(json.dumps(selection, ensure_ascii=False))
+        selection_json = json.dumps(selection, ensure_ascii=False)
+        selection = json.loads(selection_json)
         count = len(selection.get("numbers", [])) if definition.key == "kl8" else None
         if not validate_selection(definition.key, selection, count):
             raise ValueError("推荐结果不符合彩票规则")
@@ -391,7 +383,7 @@ class Database:
                     record["guest_label"],
                     record["lottery"],
                     record["play_type"],
-                    json.dumps(record["selection"], ensure_ascii=False),
+                    selection_json,
                     record["created_at"],
                 ),
             )
@@ -429,19 +421,11 @@ class Database:
         except (TypeError, ValueError, json.JSONDecodeError):
             selection = {"numbers": []}
         is_guest = row["user_id"] is None
-        account = (
-            {
-                "user_id": None,
-                "username": row["guest_label"] or "guest",
-                "nickname": "游客",
-            }
-            if is_guest
-            else {
-                "user_id": row["user_id"],
-                "username": row["username"],
-                "nickname": row["nickname"],
-            }
-        )
+        account = {
+            "user_id": row["user_id"],
+            "username": (row["guest_label"] or "guest") if is_guest else row["username"],
+            "nickname": "游客" if is_guest else row["nickname"],
+        }
         return {
             "record_id": row["id"],
             "lottery": row["lottery"],
@@ -476,7 +460,7 @@ class Database:
         if lottery:
             clauses.append("r.lottery = ?")
             params.append(get_lottery(lottery).key)
-        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        where = f"WHERE {' AND '.join(clauses)}"
         with self._connect() as connection:
             rows = connection.execute(
                 f"""

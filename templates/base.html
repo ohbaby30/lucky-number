@@ -10,8 +10,12 @@
 <body data-lottery="{{ current_lottery_key|default('kl8') }}" data-count="{{ current_count|default(11) }}">
   <div class="ambient ambient-one" aria-hidden="true"></div>
   <div class="ambient ambient-two" aria-hidden="true"></div>
+  {%- set home_href -%}
+    /?lottery={{ current_lottery_key|default('kl8') }}
+    {%- if current_lottery_key|default('kl8') == 'kl8' %}&count={{ current_count|default(11) }}{% endif %}
+  {%- endset %}
   <header class="topbar">
-    <a class="topbar-brand" data-home-link href="/?lottery={{ current_lottery_key|default('kl8') }}{% if current_lottery_key|default('kl8') == 'kl8' %}&count={{ current_count|default(11) }}{% endif %}">AI幸运猜数字</a>
+    <a class="topbar-brand" data-home-link href="{{ home_href }}">AI幸运猜数字</a>
     <nav class="account-nav" aria-label="账户导航">
       {% if user %}
         <form method="post" action="/logout" class="inline-form">
@@ -27,7 +31,7 @@
   {% block content %}{% endblock %}
 
   <nav class="tabbar" aria-label="主导航">
-    <a class="tab {% if active == 'home' %}active{% endif %}" data-home-link href="/?lottery={{ current_lottery_key|default('kl8') }}{% if current_lottery_key|default('kl8') == 'kl8' %}&count={{ current_count|default(11) }}{% endif %}">
+    <a class="tab {% if active == 'home' %}active{% endif %}" data-home-link href="{{ home_href }}">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 10 8-6 8 6v9a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/></svg><span>首页</span>
     </a>
     <a class="tab {% if active == 'analysis' %}active{% endif %}" href="/analysis">

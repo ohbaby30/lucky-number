@@ -11,21 +11,22 @@
 
   const pad = (value) => String(value).padStart(2, "0");
 
-  async function parseJsonSafe(response) {
+  async function postJson(url, payload, failureMessage) {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
+      body: JSON.stringify(payload),
+    });
     const text = await response.text();
-    if (!text) return {};
+    let data;
     try {
-      return JSON.parse(text);
+      data = JSON.parse(text);
     } catch {
-      return {};
+      data = {};
     }
-  }
-
-  function ball(value, color) {
-    const node = document.createElement("span");
-    node.className = `number-ball ball-${color}`;
-    node.textContent = pad(value);
-    return node;
+    if (response.status === 403) throw new Error("登录状态已变化，请刷新页面后重试。");
+    if (!response.ok) throw new Error(data.detail || `${failureMessage}（HTTP ${response.status}）`);
+    return data;
   }
 
   function group(label, values, color) {
@@ -36,7 +37,9 @@
     heading.textContent = label;
     wrapper.append(heading);
     values.forEach((value, index) => {
-      const item = ball(value, color);
+      const item = document.createElement("span");
+      item.className = `number-ball ball-${color}`;
+      item.textContent = pad(value);
       item.style.animationDelay = `${Math.min(index * 45, 500)}ms`;
       wrapper.append(item);
     });
@@ -91,14 +94,7 @@
     const payload = { lottery: state.lottery };
     if (state.lottery === "kl8") payload.count = state.count;
     try {
-      const response = await fetch("/api/recommendation", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
-        body: JSON.stringify(payload),
-      });
-      const data = await parseJsonSafe(response);
-      if (response.status === 403) throw new Error("登录状态已变化，请刷新页面后重试。");
-      if (!response.ok) throw new Error(data.detail || `生成失败（HTTP ${response.status}）`);
+      const data = await postJson("/api/recommendation", payload, "生成失败");
       renderSelection(data.selection);
       state.hasGenerated = true;
       if (status) status.textContent = data.saved
@@ -146,14 +142,7 @@
     const error = document.querySelector("#history-error");
     if (error) error.textContent = "";
     try {
-      const response = await fetch("/api/history/delete", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
-        body: JSON.stringify({ record_id: recordId }),
-      });
-      const data = await parseJsonSafe(response);
-      if (response.status === 403) throw new Error("登录状态已变化，请刷新页面后重试。");
-      if (!response.ok) throw new Error(data.detail || `删除失败（HTTP ${response.status}）`);
+      await postJson("/api/history/delete", { record_id: recordId }, "删除失败");
       button.closest(".history-card")?.remove();
       const list = document.querySelector("#history-list");
       if (list && !list.querySelector(".history-card")) {
