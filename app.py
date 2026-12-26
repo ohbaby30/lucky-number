@@ -30,6 +30,7 @@ from security import load_session_secret, new_csrf_token, password_signature, va
 
 HISTORY_CLEANUP_INTERVAL_SECONDS = 60 * 60
 BEIJING_TZ = timezone(timedelta(hours=8))
+CSV_HEADER = ("record_id", "username", "nickname", "lottery", "play_type", "selection", "created_at")
 PAGE = Query(1, ge=1, le=10_000_000)
 
 logger = logging.getLogger(__name__)
@@ -73,18 +74,12 @@ def _parse_lottery(value: Any) -> LotteryDefinition:
 
 
 def _parse_count(lottery: LotteryDefinition, value: Any = None) -> int:
-    if value in (None, ""):
-        raw = None
-    elif isinstance(value, bool):
-        raw = value
-    elif isinstance(value, int):
-        raw = value
+    if value == "":
+        value = None
     elif isinstance(value, str) and re.fullmatch(r"\d{1,2}", value.strip()):
-        raw = int(value.strip())
-    else:
-        raw = value
+        value = int(value.strip())
     try:
-        return normalize_count(lottery.key, raw)
+        return normalize_count(lottery.key, value)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -181,6 +176,12 @@ def _check_csrf(request: Request, supplied: Any = None) -> None:
         raise HTTPException(status_code=403, detail="CSRF token invalid or missing")
 
 
+async def _verified_payload(request: Request) -> dict[str, Any]:
+    data = await _payload(request)
+    _check_csrf(request, data.get("csrf_token"))
+    return data
+
+
 def _clear_auth_session(request: Request) -> None:
     request.session.pop("user_id", None)
     request.session.pop("pwd_sig", None)
@@ -227,47 +228,12 @@ def _safe_next(value: Any, default: str = "/") -> str:
     return candidate
 
 
-def _next_query(next_path: str) -> str:
-    if not next_path or next_path == "/":
-        return ""
-    return f"?{urlencode({'next': next_path})}"
-
-
-def _login_redirect(next_path: str) -> RedirectResponse:
-    return RedirectResponse(f"/login?{urlencode({'next': _safe_next(next_path, '/analysis')})}", status_code=303)
-
-
 def _csv_safe(value: Any) -> str:
     text = "" if value is None else str(value)
     stripped = text.lstrip()
     if text.startswith(("\t", "\r", "\n")) or (stripped and stripped[0] in {"=", "+", "-", "@"}):
         return f"'{text}"
     return text
-
-
-def _template_context(
-    request: Request,
-    *,
-    csrf_token: str,
-    user: dict[str, Any] | None,
-    lottery: LotteryDefinition,
-    count: int,
-    active: str,
-    asset_version: str,
-    **extra: Any,
-) -> dict[str, Any]:
-    return {
-        "request": request,
-        "csrf_token": csrf_token,
-        "user": user,
-        "lotteries": list(LOTTERIES.values()),
-        "current_lottery": lottery,
-        "current_lottery_key": lottery.key,
-        "current_count": count,
-        "active": active,
-        "asset_version": asset_version,
-        **extra,
-    }
 
 
 async def _retention_loop(db: Database) -> None:
@@ -331,6 +297,67 @@ def create_app(
     if static_dir.exists():
         app.mount("/static", StaticFiles(directory=static_dir), name="static")
 
+    def render(
+        request: Request,
+        name: str,
+        *,
+        user: dict[str, Any] | None,
+        active: str,
+        lottery: LotteryDefinition = LOTTERIES["kl8"],
+        count: int = 11,
+        status_code: int = 200,
+        **extra: Any,
+    ):
+        context = {
+            "request": request,
+            "csrf_token": _write_csrf(request),
+            "user": user,
+            "lotteries": list(LOTTERIES.values()),
+            "current_lottery": lottery,
+            "current_lottery_key": lottery.key,
+            "current_count": count,
+            "active": active,
+            "asset_version": asset_version,
+            **extra,
+        }
+        return templates.TemplateResponse(
+            request=request,
+            name=name,
+            context=context,
+            status_code=status_code,
+        )
+
+    def render_auth(
+        request: Request,
+        action: str,
+        next_path: str,
+        *,
+        status_code: int = 200,
+        username_value: str = "",
+        nickname_value: str = "",
+        error: str = "",
+    ):
+        return render(
+            request,
+            "auth.html",
+            user=None,
+            active="member",
+            status_code=status_code,
+            title="登录" if action == "/login" else "注册",
+            action=action,
+            next_path=next_path,
+            next_query="" if next_path == "/" else f"?{urlencode({'next': next_path})}",
+            username_value=username_value,
+            nickname_value=nickname_value,
+            error=error,
+        )
+
+    def sign_in(request: Request, user: dict[str, Any], next_path: str) -> RedirectResponse:
+        request.session["user_id"] = user["id"]
+        request.session["pwd_sig"] = password_signature(user["password_hash"])
+        request.session["csrf_token"] = new_csrf_token()
+        return RedirectResponse(next_path, status_code=303)
+
     @app.get("/healthz")
     async def healthz():
         try:
@@ -344,18 +371,13 @@ def create_app(
         definition = _parse_lottery(lottery)
         count_value = _parse_count(definition, count)
         user = _current_user(request, db)
-        return templates.TemplateResponse(
-            request=request,
-            name="home.html",
-            context=_template_context(
-                request,
-                csrf_token=_write_csrf(request),
-                user=user,
-                lottery=definition,
-                count=count_value,
-                active="home",
-                asset_version=asset_version,
-            ),
+        return render(
+            request,
+            "home.html",
+            user=user,
+            lottery=definition,
+            count=count_value,
+            active="home",
         )
 
     @app.get("/api/csrf")
@@ -367,33 +389,12 @@ def create_app(
         next_path = _safe_next(next)
         if _current_user(request, db) is not None:
             return RedirectResponse(next_path, status_code=303)
-        return templates.TemplateResponse(
-            request=request,
-            name="auth.html",
-            context=_template_context(
-                request,
-                csrf_token=_write_csrf(request),
-                user=None,
-                lottery=LOTTERIES["kl8"],
-                count=11,
-                active="member",
-                asset_version=asset_version,
-                title="登录",
-                action="/login",
-                next_path=next_path,
-                next_query=_next_query(next_path),
-                username_value="",
-                nickname_value="",
-                error="",
-            ),
-        )
+        return render_auth(request, "/login", next_path)
 
     @app.post("/login")
     async def login(request: Request):
-        data = await _payload(request)
-        _check_csrf(request, data.get("csrf_token"))
+        data = await _verified_payload(request)
         next_path = _safe_next(data.get("next"))
-        next_query = _next_query(next_path)
         username_value = str(data.get("username", "")).strip()
         client_ip = _client_ip(request, config.trust_proxy, config.trusted_proxies, config.client_ip_header)
         allowed = await asyncio.to_thread(
@@ -403,87 +404,37 @@ def create_app(
             config.rate_window_seconds,
         )
         if not allowed:
-            return templates.TemplateResponse(
-                request=request,
-                name="auth.html",
+            return render_auth(
+                request,
+                "/login",
+                next_path,
                 status_code=429,
-                context=_template_context(
-                    request,
-                    csrf_token=_write_csrf(request),
-                    user=None,
-                    lottery=LOTTERIES["kl8"],
-                    count=11,
-                    active="member",
-                    asset_version=asset_version,
-                    title="登录",
-                    action="/login",
-                    next_path=next_path,
-                    next_query=next_query,
-                    username_value=username_value,
-                    nickname_value="",
-                    error="登录尝试过于频繁，请稍后再试",
-                ),
+                username_value=username_value,
+                error="登录尝试过于频繁，请稍后再试",
             )
         user = await asyncio.to_thread(db.authenticate, username_value, str(data.get("password", "")))
         if user is None:
-            return templates.TemplateResponse(
-                request=request,
-                name="auth.html",
+            return render_auth(
+                request,
+                "/login",
+                next_path,
                 status_code=401,
-                context=_template_context(
-                    request,
-                    csrf_token=_write_csrf(request),
-                    user=None,
-                    lottery=LOTTERIES["kl8"],
-                    count=11,
-                    active="member",
-                    asset_version=asset_version,
-                    title="登录",
-                    action="/login",
-                    next_path=next_path,
-                    next_query=next_query,
-                    username_value=username_value,
-                    nickname_value="",
-                    error="用户名或密码错误",
-                ),
+                username_value=username_value,
+                error="用户名或密码错误",
             )
-        request.session["user_id"] = user["id"]
-        request.session["pwd_sig"] = password_signature(user["password_hash"])
-        request.session["csrf_token"] = new_csrf_token()
-        return RedirectResponse(next_path, status_code=303)
+        return sign_in(request, user, next_path)
 
     @app.get("/register", response_class=HTMLResponse)
     def register_page(request: Request, next: str = "/"):
         next_path = _safe_next(next)
         if _current_user(request, db) is not None:
             return RedirectResponse(next_path, status_code=303)
-        return templates.TemplateResponse(
-            request=request,
-            name="auth.html",
-            context=_template_context(
-                request,
-                csrf_token=_write_csrf(request),
-                user=None,
-                lottery=LOTTERIES["kl8"],
-                count=11,
-                active="member",
-                asset_version=asset_version,
-                title="注册",
-                action="/register",
-                next_path=next_path,
-                next_query=_next_query(next_path),
-                username_value="",
-                nickname_value="",
-                error="",
-            ),
-        )
+        return render_auth(request, "/register", next_path)
 
     @app.post("/register")
     async def register(request: Request):
-        data = await _payload(request)
-        _check_csrf(request, data.get("csrf_token"))
+        data = await _verified_payload(request)
         next_path = _safe_next(data.get("next"))
-        next_query = _next_query(next_path)
         username_value = str(data.get("username", "")).strip()
         nickname_value = str(data.get("nickname", "")).strip()
         client_ip = _client_ip(request, config.trust_proxy, config.trusted_proxies, config.client_ip_header)
@@ -494,26 +445,14 @@ def create_app(
             config.rate_window_seconds,
         )
         if not allowed:
-            return templates.TemplateResponse(
-                request=request,
-                name="auth.html",
+            return render_auth(
+                request,
+                "/register",
+                next_path,
                 status_code=429,
-                context=_template_context(
-                    request,
-                    csrf_token=_write_csrf(request),
-                    user=None,
-                    lottery=LOTTERIES["kl8"],
-                    count=11,
-                    active="member",
-                    asset_version=asset_version,
-                    title="注册",
-                    action="/register",
-                    next_path=next_path,
-                    next_query=next_query,
-                    username_value=username_value,
-                    nickname_value=nickname_value,
-                    error="注册请求过于频繁，请稍后再试",
-                ),
+                username_value=username_value,
+                nickname_value=nickname_value,
+                error="注册请求过于频繁，请稍后再试",
             )
         try:
             user = await asyncio.to_thread(
@@ -523,55 +462,34 @@ def create_app(
                 str(data.get("password", "")),
             )
         except ValueError as exc:
-            return templates.TemplateResponse(
-                request=request,
-                name="auth.html",
+            return render_auth(
+                request,
+                "/register",
+                next_path,
                 status_code=400,
-                context=_template_context(
-                    request,
-                    csrf_token=_write_csrf(request),
-                    user=None,
-                    lottery=LOTTERIES["kl8"],
-                    count=11,
-                    active="member",
-                    asset_version=asset_version,
-                    title="注册",
-                    action="/register",
-                    next_path=next_path,
-                    next_query=next_query,
-                    username_value=username_value,
-                    nickname_value=nickname_value,
-                    error=str(exc),
-                ),
+                username_value=username_value,
+                nickname_value=nickname_value,
+                error=str(exc),
             )
-        request.session["user_id"] = user["id"]
-        request.session["pwd_sig"] = password_signature(user["password_hash"])
-        request.session["csrf_token"] = new_csrf_token()
-        return RedirectResponse(next_path, status_code=303)
+        return sign_in(request, user, next_path)
 
     @app.post("/logout")
     async def logout(request: Request):
-        data = await _payload(request)
-        _check_csrf(request, data.get("csrf_token"))
+        await _verified_payload(request)
         request.session.clear()
         request.session["csrf_token"] = new_csrf_token()
         return RedirectResponse("/", status_code=303)
 
     @app.post("/api/recommendation")
     async def recommendation(request: Request):
-        data = await _payload(request)
-        _check_csrf(request, data.get("csrf_token"))
+        data = await _verified_payload(request)
         definition = _parse_lottery(data.get("lottery", "kl8"))
         count = _parse_count(definition, data.get("count"))
         user = await asyncio.to_thread(_current_user, request, db)
         client_ip = _client_ip(request, config.trust_proxy, config.trusted_proxies, config.client_ip_header)
+        keys = [f"recommendation:ip:{client_ip}:{definition.key}"]
         if user is not None:
-            keys: tuple[str, ...] = (
-                f"recommendation:ip:{client_ip}:{definition.key}",
-                f"recommendation:user:{user['id']}:{definition.key}",
-            )
-        else:
-            keys = (f"recommendation:ip:{client_ip}:{definition.key}",)
+            keys.append(f"recommendation:user:{user['id']}:{definition.key}")
         allowed = await asyncio.to_thread(
             db.allow_rates,
             keys,
@@ -633,35 +551,23 @@ def create_app(
 
     def csv_chunks(batches):
         stream = io.StringIO(newline="")
-        writer = csv.DictWriter(
-            stream,
-            fieldnames=[
-                "record_id",
-                "username",
-                "nickname",
-                "lottery",
-                "play_type",
-                "selection",
-                "created_at",
-            ],
-        )
-        writer.writeheader()
+        writer = csv.writer(stream)
+        writer.writerow(CSV_HEADER)
         yield "\ufeff" + stream.getvalue()
         for records in batches:
             stream.seek(0)
             stream.truncate()
             for record in records:
-                writer.writerow(
-                    {
-                        "record_id": _csv_safe(record["record_id"]),
-                        "username": _csv_safe(record["account"]["username"]),
-                        "nickname": _csv_safe(record["account"]["nickname"]),
-                        "lottery": _csv_safe(record["lottery"]),
-                        "play_type": _csv_safe(record["play_type"]),
-                        "selection": _csv_safe(json_dumps(record["selection"])),
-                        "created_at": _csv_safe(_format_beijing_time(record["created_at"])),
-                    }
+                row = (
+                    record["record_id"],
+                    record["account"]["username"],
+                    record["account"]["nickname"],
+                    record["lottery"],
+                    record["play_type"],
+                    json.dumps(record["selection"], ensure_ascii=False),
+                    _format_beijing_time(record["created_at"]),
                 )
+                writer.writerow(map(_csv_safe, row))
             yield stream.getvalue()
 
     @app.get("/api/history/export")
@@ -675,8 +581,7 @@ def create_app(
 
     @app.post("/api/history/delete")
     async def delete_history(request: Request):
-        data = await _payload(request)
-        _check_csrf(request, data.get("csrf_token"))
+        data = await _verified_payload(request)
         user = await asyncio.to_thread(_require_user, request, db)
         deleted = await asyncio.to_thread(
             db.delete_recommendation,
@@ -693,27 +598,22 @@ def create_app(
         user = _current_user(request, db)
         if user is None:
             next_target = request.url.path + (f"?{request.url.query}" if request.url.query else "")
-            return _login_redirect(next_target)
+            query = urlencode({"next": _safe_next(next_target, "/analysis")})
+            return RedirectResponse(f"/login?{query}", status_code=303)
         scope = history_scope(user, lottery)
         lottery_value = LOTTERIES.get(scope["lottery"])
         records = db.list_recommendations(**scope, page=page, limit=PAGE_SIZE + 1)
-        return templates.TemplateResponse(
-            request=request,
-            name="analysis.html",
-            context=_template_context(
-                request,
-                csrf_token=_write_csrf(request),
-                user=user,
-                lottery=lottery_value or LOTTERIES["kl8"],
-                count=11,
-                active="analysis",
-                asset_version=asset_version,
-                records=records[:PAGE_SIZE],
-                page=page,
-                has_next=len(records) > PAGE_SIZE,
-                filter_lottery=lottery_value.key if lottery_value else None,
-                is_admin=user["role"] == "admin",
-            ),
+        return render(
+            request,
+            "analysis.html",
+            user=user,
+            lottery=lottery_value or LOTTERIES["kl8"],
+            active="analysis",
+            records=records[:PAGE_SIZE],
+            page=page,
+            has_next=len(records) > PAGE_SIZE,
+            filter_lottery=lottery_value.key if lottery_value else None,
+            is_admin=user["role"] == "admin",
         )
 
     @app.get("/member", response_class=HTMLResponse)
@@ -722,29 +622,18 @@ def create_app(
         is_admin = user and user["role"] == "admin"
         registered_users = db.list_registered_users(page=page) if is_admin else None
         total = db.registered_user_count() if is_admin else 0
-        return templates.TemplateResponse(
-            request=request,
-            name="member.html",
-            context=_template_context(
-                request,
-                csrf_token=_write_csrf(request),
-                user=user,
-                lottery=LOTTERIES["kl8"],
-                count=11,
-                active="member",
-                asset_version=asset_version,
-                registered_users=registered_users,
-                total=total,
-                page=page,
-                has_next=page * PAGE_SIZE < total,
-            ),
+        return render(
+            request,
+            "member.html",
+            user=user,
+            active="member",
+            registered_users=registered_users,
+            total=total,
+            page=page,
+            has_next=page * PAGE_SIZE < total,
         )
 
     return app
-
-
-def json_dumps(value: Any) -> str:
-    return json.dumps(value, ensure_ascii=False)
 
 
 _default_app: FastAPI | None = None
