@@ -21,7 +21,7 @@ from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 from starlette.staticfiles import StaticFiles
 
-from config import AppConfig
+from config import APP_VERSION, AppConfig
 from database import PAGE_SIZE, USER_ACTIVITY_REFRESH_INTERVAL, Database
 from lottery import LOTTERIES, LotteryDefinition, get_lottery, normalize_count, validate_selection
 from random_engine import RandomNumberService
@@ -318,6 +318,7 @@ def create_app(
             "current_count": count,
             "active": active,
             "asset_version": asset_version,
+            "app_version": APP_VERSION,
             **extra,
         }
         return templates.TemplateResponse(
