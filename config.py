@@ -6,6 +6,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 
+# 页面显示的版本号，须与发布标签一致，由 CI 校验。
+APP_VERSION = "1.0.5"
+
+
 def _path_from_env(name: str) -> Path | None:
     value = os.environ.get(name, "").strip()
     return Path(value).expanduser().resolve() if value else None

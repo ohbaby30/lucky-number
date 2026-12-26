@@ -19,6 +19,9 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+      - name: Check release tag matches app version
+        if: github.ref_type == 'tag'
+        run: test "$GITHUB_REF_NAME" = "v$(python3 -B -c 'from config import APP_VERSION; print(APP_VERSION)')"
       - name: Test service and deployment
         run: |
           python3 -m venv "$RUNNER_TEMP/venv"

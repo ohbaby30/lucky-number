@@ -29,6 +29,7 @@
   </header>
 
   {% block content %}{% endblock %}
+  <p class="app-version">v{{ app_version }}</p>
 
   <nav class="tabbar" aria-label="主导航">
     <a class="tab {% if active == 'home' %}active{% endif %}" data-home-link href="{{ home_href }}">

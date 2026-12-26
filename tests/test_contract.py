@@ -19,6 +19,7 @@ from urllib.parse import urlencode
 from fastapi.testclient import TestClient
 
 from app import AppConfig, create_app
+from config import APP_VERSION
 from database import Database
 
 
@@ -455,6 +456,18 @@ class Contracts(unittest.TestCase):
             response = self.client.get(path)
             self.assertEqual(response.status_code, 200)
             self.assertEqual(Page(response.text).members, [opened])
+
+    def test_version_on_every_page(self):
+        self.assertRegex(APP_VERSION, r"\A\d+\.\d+\.\d+\Z")
+        self.start()
+        label = f'<p class="app-version">v{APP_VERSION}</p>'
+        for path in ("/", "/login", "/register", "/member"):
+            self.assertEqual(self.client.get(path).text.count(label), 1, path)
+        failed = self.client.post("/login", data={"csrf_token": self.token, "username": "fixture"})
+        self.assertEqual(failed.status_code, 401)
+        self.assertEqual(failed.text.count(label), 1)
+        self.auth()
+        self.assertEqual(self.client.get("/analysis").text.count(label), 1)
 
     def test_raw_home_links(self):
         self.start()
