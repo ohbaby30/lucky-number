@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/cover.svg" width="100%" alt="Lucky Number · AI 幸运猜数字">
+  <img src="docs/cover.svg" width="100%" alt="Lucky Number · 自托管随机选号应用">
 </p>
 
 <p align="center">
@@ -8,21 +8,22 @@
   <a href="https://github.com/ohbaby30/lucky-number/pkgs/container/lucky-number"><img alt="Linux AMD64 和 ARM64" src="https://img.shields.io/badge/Linux-AMD64%20%2F%20ARM64-0f766e?style=flat-square"></a>
 </p>
 
-<h1 align="center">AI 幸运猜数字</h1>
+<h1 align="center">Lucky Number · 幸运猜数字</h1>
 
 <p align="center">
-  <strong>选好玩法，轻点一次，让号码逐个揭晓。</strong><br>
-  快乐8 · 双色球 · 大乐透
+  <strong>移动端友好的自托管随机选号应用</strong><br>
+  快乐8 · 双色球 · 大乐透 · 密码学随机无放回抽样 · 单容器 SQLite 部署
 </p>
 
 <p align="center">
   <a href="#玩法">玩法</a>　·　
+  <a href="#核心特性">核心特性</a>　·　
   <a href="#快速部署">快速部署</a>　·　
   <a href="#配置与运维">配置与运维</a>　·　
   <a href="#开发者指南">开发者指南</a>
 </p>
 
-Lucky Number 是一款适合手机使用的自托管随机选号应用。打开页面就能抽取号码，登录后可以回看最近 10 天的结果，按彩种导出 CSV。整套服务运行在一个容器里，账号与历史保存在本机 SQLite 数据库中。
+Lucky Number 是一款面向移动端与桌面浏览器的轻量级自托管随机选号应用。访问页面即可独立抽取号码，登录账号后可回看最近 240 小时（10 天）的选号记录并按彩种流式导出 CSV。整套服务以单容器方式运行，账号与历史记录均持久化于本机 SQLite WAL 数据库，不依赖外部数据库或预测接口。
 
 ## 玩法
 
@@ -32,49 +33,41 @@ Lucky Number 是一款适合手机使用的自托管随机选号应用。打开�
 | **双色球** | 红球 01–33 选 6 个，蓝球 01–16 选 1 个 | 🔴 `03 08 11 19 26 32`　🔵 `06` |
 | **大乐透** | 前区 01–35 选 5 个，后区 01–12 选 2 个 | 前 `02 09 16 24 35`　后 `05 11` |
 
-**每一组都独立生成。** 服务端通过 Python `secrets.SystemRandom` 从各号码池中无放回抽样，再校验数量、范围和重复值。同一区内不会重号，不同轮次可以出现相同结果。历史记录只供回看，不参与选号或开奖预测。
+**每一组号码均独立生成。** 服务端通过 Python `secrets.SystemRandom` 从各号码池中无放回抽样，并对数量、范围与重复值执行校验。同一号码区内不重复，不同轮次允许出现相同组合；历史记录仅用于回看与导出，不参与选号计算或开奖预测。
 
-### 从一次选号到一份记录
+## 核心特性
 
-- **游客**可直接选号，无法调阅历史。系统保留游客号码与来源 IP 供管理员审计。
-- **注册用户**可以查看、导出和删除自己的记录。历史每页 50 条，导出覆盖当前筛选范围内的所有页面。
-- **管理员**可以查看注册名单，管理用户与游客的选号记录。仅当前配置的管理员账号有效。
-
-记录可见窗口为 240 小时，过期数据由启动任务和每小时清理任务移除。普通账号超过 365 天未活跃会自动清理，管理员不受此限制。
+- **分层权限与审计**：
+  - **游客**：可直接选号，前端不展示个人历史；系统记录游客号码与来源 IP 供管理员审计。
+  - **注册用户**：可分页查看（每页 50 条）、按彩种筛选、流式导出 CSV 并删除本人记录。
+  - **管理员**：可查看注册用户列表，并统一管理用户与游客的选号记录（仅当前配置的管理员账号有效）。
+- **自动数据清理**：选号记录可见窗口为 240 小时，过期数据由启动任务与每小时后台任务自动清理；普通账号连续 365 天未活跃时自动移除，管理员账号不受此限制。
+- **内置安全边界**：支持会话 Cookie 保护、CSRF 令牌校验、请求体 64 KiB 上限、分彩种与分认证入口限流，以及可信反向代理来源还原。
+- **零外部依赖部署**：提供 AMD64 / ARM64 双架构镜像，无需在宿主机安装 Python 或外部数据库。
 
 ## 快速部署
 
-准备一台安装了 Docker 和 Compose 插件的 Linux 主机。镜像支持 **AMD64 / ARM64**，无需在服务器安装 Python 或编译源码。
+需要一台已安装 Docker 与 Compose 插件的 Linux 主机。镜像支持 **AMD64 / ARM64**。
 
-### 1. 准备目录
-
-在新目录中下载 Compose 和配置模板。
+### 1. 准备部署目录与配置
 
 ```bash
-mkdir lucky-number && cd lucky-number
-curl -fL https://raw.githubusercontent.com/ohbaby30/lucky-number/main/docker-compose.yml -o docker-compose.yml
-curl -fL https://raw.githubusercontent.com/ohbaby30/lucky-number/main/.env.example -o .env.example
-cp -n .env.example .env
-chmod 600 .env
-mkdir -p data
-chown 1000:1000 data
-vi .env
+mkdir -p lucky-number/data && cd lucky-number && \
+curl -fL https://raw.githubusercontent.com/ohbaby30/lucky-number/main/docker-compose.yml -o docker-compose.yml && \
+curl -fL https://raw.githubusercontent.com/ohbaby30/lucky-number/main/.env.example -o .env.example && \
+cp -n .env.example .env && chmod 600 .env && chown 1000:1000 data
 ```
 
-为 `LUCKY_RANDOM_ADMIN_PASSWORD` 填入独立强密码，按需修改 `LUCKY_RANDOM_ADMIN_USERNAME`。密码含有 `$` 或 `#` 时建议用单引号包裹。容器以 UID/GID 1000 运行，请确保它能读写数据目录。
+编辑 `.env`，为 `LUCKY_RANDOM_ADMIN_PASSWORD` 设置独立强密码，并按需调整 `LUCKY_RANDOM_ADMIN_USERNAME`（若密码包含 `$` 或 `#`，请使用单引号包裹）。容器以 UID/GID `1000` 运行，须确保其对 `data/` 具备读写权限。
 
-### 2. 启动服务
-
-在部署目录执行以下命令。Compose 会自动读取同目录的 `.env`。
+### 2. 启动并核验健康状态
 
 ```bash
-docker compose config --quiet
-docker compose pull
-docker compose up -d --wait
+docker compose config --quiet && docker compose pull && docker compose up -d --wait
 curl -fsS http://127.0.0.1:8019/healthz
 ```
 
-收到 `{"status":"ok"}` 表示服务和数据库检查通过。默认入口为 [http://127.0.0.1:8019](http://127.0.0.1:8019)，仅宿主机可访问。对外提供服务时可在前面接入 HTTPS 反向代理。
+返回 `{"status":"ok"}` 即表示服务与数据库初始化正常。默认监听本机 `127.0.0.1:8019`，对外提供访问时请在前端接入 HTTPS 反向代理。
 
 ### 3. 日常维护
 
