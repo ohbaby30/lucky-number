@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Syntax checks
+        run: |
+          python3 -B -m py_compile app.py config.py database.py lottery.py random_engine.py security.py tests/*.py
+          node --check static/app.js
+          sh -n docker-entrypoint.sh
+      - name: Run unit tests
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/python" -m pip install --disable-pip-version-check -q -r requirements.txt
+          "$RUNNER_TEMP/venv/bin/python" -B -m unittest discover -s tests -v
+      - name: Validate Compose config
+        run: |
+          mkdir -p "$RUNNER_TEMP/compose"
+          cp docker-compose.yml "$RUNNER_TEMP/compose/"
+          sed "s/^LUCKY_RANDOM_ADMIN_PASSWORD=.*/LUCKY_RANDOM_ADMIN_PASSWORD=$(openssl rand -hex 24)/" .env.example > "$RUNNER_TEMP/compose/.env"
+          cd "$RUNNER_TEMP/compose"
+          docker compose config --quiet
+          test "$(docker compose config --images)" = "ghcr.io/ohbaby30/lucky-number:latest"
